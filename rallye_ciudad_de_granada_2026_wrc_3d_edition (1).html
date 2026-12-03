@@ -1,0 +1,2220 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Rallye Ciudad de Granada 2026 — Simulador WRC 3D</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,600;0,700;1,700&family=Inter:wght@400;600;800&display=swap');
+
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #1a1f16;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    color: #f8fafc;
+  }
+
+  canvas#c {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+  }
+
+  /* Panel superior izquierdo: Telemetría WRC */
+  #hudTop {
+    position: fixed;
+    top: 14px;
+    left: 14px;
+    z-index: 15;
+    background: linear-gradient(135deg, rgba(12, 16, 22, 0.90), rgba(20, 26, 36, 0.85));
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-left: 4px solid #ff461e;
+    border-radius: 12px;
+    padding: 12px 16px;
+    min-width: 265px;
+    backdrop-filter: blur(8px);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  }
+
+  .wrc-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: 'Chakra Petch', sans-serif;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+    color: #ff461e;
+    margin-bottom: 2px;
+  }
+
+  #hudStageTitle {
+    font-family: 'Chakra Petch', sans-serif;
+    font-size: 17px;
+    font-weight: 700;
+    color: #ffffff;
+    letter-spacing: 0.4px;
+  }
+
+  #hudTime {
+    font-family: 'Chakra Petch', sans-serif;
+    font-size: 28px;
+    font-weight: 700;
+    color: #facc15;
+    line-height: 1.1;
+    margin: 4px 0 6px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .hud-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 14px;
+    font-size: 12px;
+    color: #cbd5e1;
+  }
+
+  .hud-grid span strong {
+    color: #fff;
+    font-family: 'Chakra Petch', sans-serif;
+    font-size: 14px;
+  }
+
+  .progress-wrap {
+    margin-top: 8px;
+    height: 6px;
+    background: rgba(255, 255, 255, 0.14);
+    border-radius: 99px;
+    overflow: hidden;
+  }
+
+  #hudProgressFill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #ff461e, #facc15);
+    transition: width 0.1s linear;
+  }
+
+  /* Panel superior central: Copiloto WRC */
+  #pacenoteBox {
+    position: fixed;
+    top: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 15;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: rgba(12, 16, 22, 0.90);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 14px;
+    padding: 10px 18px;
+    backdrop-filter: blur(8px);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+    min-width: 245px;
+  }
+
+  #noteArrow {
+    width: 48px;
+    height: 48px;
+    border-radius: 10px;
+    background: #1e293b;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Chakra Petch', sans-serif;
+    font-size: 24px;
+    font-weight: 700;
+    color: #facc15;
+    border: 2px solid rgba(250, 204, 21, 0.45);
+    flex-shrink: 0;
+  }
+
+  .note-info {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .note-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 1.2px;
+    color: #94a3b8;
+    font-weight: 700;
+  }
+
+  #noteText {
+    font-family: 'Chakra Petch', sans-serif;
+    font-size: 21px;
+    font-weight: 700;
+    color: #ffffff;
+    line-height: 1.1;
+  }
+
+  #noteDist {
+    font-size: 12px;
+    color: #facc15;
+    font-weight: 600;
+  }
+
+  /* Controles rápidos de cámara y sensibilidad arriba a la derecha */
+  #topControls {
+    position: fixed;
+    top: 14px;
+    right: 14px;
+    z-index: 15;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: flex-end;
+  }
+
+  .hud-btn {
+    background: rgba(12, 16, 22, 0.90);
+    color: #f8fafc;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 10px;
+    padding: 9px 13px;
+    font-family: 'Chakra Petch', sans-serif;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    cursor: pointer;
+    backdrop-filter: blur(8px);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+  }
+
+  .hud-btn:hover {
+    border-color: #facc15;
+    background: rgba(25, 33, 45, 0.95);
+    transform: translateY(-1px);
+  }
+
+  /* Tacómetro / Velocímetro inferior derecho */
+  #tachometer {
+    position: fixed;
+    bottom: 16px;
+    right: 16px;
+    z-index: 15;
+    background: rgba(12, 16, 22, 0.90);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 14px;
+    padding: 12px 18px;
+    min-width: 195px;
+    backdrop-filter: blur(8px);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+  }
+
+  .tacho-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  #hudSpeed {
+    font-family: 'Chakra Petch', sans-serif;
+    font-size: 38px;
+    font-weight: 700;
+    color: #ffffff;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .speed-unit {
+    font-size: 12px;
+    color: #94a3b8;
+    font-weight: 700;
+  }
+
+  #hudGear {
+    font-family: 'Chakra Petch', sans-serif;
+    font-size: 32px;
+    font-weight: 700;
+    color: #ff461e;
+    background: rgba(255, 70, 30, 0.15);
+    border: 1px solid rgba(255, 70, 30, 0.4);
+    border-radius: 8px;
+    padding: 2px 10px;
+    line-height: 1.1;
+  }
+
+  .rpm-track {
+    margin-top: 8px;
+    height: 7px;
+    background: rgba(255, 255, 255, 0.14);
+    border-radius: 99px;
+    overflow: hidden;
+  }
+
+  #rpmBar {
+    height: 100%;
+    width: 15%;
+    background: linear-gradient(90deg, #22c55e, #facc15 70%, #ef4444 95%);
+    transition: width 0.06s linear;
+  }
+
+  #hudSurface {
+    margin-top: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    color: #e2e8f0;
+    text-transform: uppercase;
+  }
+
+  /* Semáforo de salida WRC */
+  #countdownBox {
+    position: fixed;
+    top: 22%;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 25;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    background: rgba(10, 14, 20, 0.92);
+    border: 2px solid rgba(255, 255, 255, 0.2);
+    border-radius: 16px;
+    padding: 16px 26px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
+  }
+
+  .lights-row {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 10px;
+  }
+
+  .light {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: #27272a;
+    border: 2px solid #52525b;
+    transition: all 0.12s ease;
+  }
+
+  .light.on {
+    background: #ef4444;
+    border-color: #fca5a5;
+    box-shadow: 0 0 18px #ef4444;
+  }
+
+  .light.go {
+    background: #22c55e;
+    border-color: #86efac;
+    box-shadow: 0 0 20px #22c55e;
+  }
+
+  #cdText {
+    font-family: 'Chakra Petch', sans-serif;
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    color: #facc15;
+  }
+
+  /* Pantalla inicial de selección de tramo */
+  #startOverlay {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    background: radial-gradient(circle at center, rgba(15, 20, 28, 0.76), rgba(7, 10, 15, 0.92));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+    backdrop-filter: blur(4px);
+  }
+
+  .modal-card {
+    max-width: 650px;
+    width: 100%;
+    background: linear-gradient(160deg, #11161f, #18202c);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-top: 4px solid #ff461e;
+    border-radius: 20px;
+    padding: 26px 28px;
+    box-shadow: 0 25px 70px rgba(0, 0, 0, 0.85);
+  }
+
+  .modal-card h1 {
+    font-family: 'Chakra Petch', sans-serif;
+    font-size: 28px;
+    margin: 4px 0 8px;
+    color: #ffffff;
+    letter-spacing: 0.5px;
+  }
+
+  .modal-card p {
+    color: #cbd5e1;
+    font-size: 14px;
+    line-height: 1.5;
+    margin: 0 0 14px;
+  }
+
+  .stage-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    margin: 14px 0 18px;
+  }
+
+  .stage-btn {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 12px;
+    padding: 11px 14px;
+    text-align: left;
+    color: #f8fafc;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  .stage-btn:hover {
+    border-color: rgba(250, 204, 21, 0.6);
+    background: rgba(255, 255, 255, 0.09);
+  }
+
+  .stage-btn.active {
+    background: rgba(255, 70, 30, 0.18);
+    border-color: #ff461e;
+    box-shadow: 0 0 0 1px #ff461e;
+  }
+
+  .stage-btn strong {
+    display: block;
+    font-family: 'Chakra Petch', sans-serif;
+    font-size: 15px;
+    color: #facc15;
+  }
+
+  .stage-btn span {
+    font-size: 12px;
+    color: #cbd5e1;
+  }
+
+  .controls-help {
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 12px;
+    padding: 10px 14px;
+    font-size: 12.5px;
+    color: #e2e8f0;
+    margin-bottom: 18px;
+    line-height: 1.6;
+  }
+
+  .action-row {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .btn-primary {
+    flex: 1;
+    min-width: 220px;
+    background: linear-gradient(90deg, #ff461e, #f59e0b);
+    color: #090d14;
+    border: none;
+    border-radius: 12px;
+    padding: 14px 22px;
+    font-family: 'Chakra Petch', sans-serif;
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    cursor: pointer;
+    box-shadow: 0 10px 25px rgba(255, 70, 30, 0.4);
+    transition: transform 0.12s ease;
+  }
+
+  .btn-primary:hover {
+    transform: translateY(-2px);
+  }
+
+  .btn-secondary {
+    background: rgba(255, 255, 255, 0.1);
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 12px;
+    padding: 14px 18px;
+    font-family: 'Chakra Petch', sans-serif;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  /* Modal de Meta */
+  #finishModal {
+    position: fixed;
+    inset: 0;
+    z-index: 45;
+    background: rgba(7, 10, 15, 0.85);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+    backdrop-filter: blur(6px);
+  }
+
+  #finishModal.visible {
+    display: flex;
+  }
+
+  .results-table {
+    background: rgba(0, 0, 0, 0.4);
+    border-radius: 12px;
+    padding: 14px 18px;
+    margin: 14px 0 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 15px;
+  }
+
+  .res-row {
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .res-row.total {
+    border-top: 1px solid rgba(255, 255, 255, 0.18);
+    padding-top: 8px;
+    font-size: 19px;
+    color: #facc15;
+    font-weight: 800;
+  }
+
+  /* Controles táctiles para móvil/tablet */
+  #touchControls {
+    position: fixed;
+    bottom: 16px;
+    left: 16px;
+    z-index: 20;
+    display: none;
+    gap: 10px;
+  }
+
+  @media (pointer: coarse), (max-width: 820px) {
+    #touchControls {
+      display: flex;
+    }
+    #pacenoteBox {
+      top: auto;
+      bottom: 84px;
+      left: 14px;
+      transform: none;
+    }
+  }
+
+  .touch-btn {
+    width: 54px;
+    height: 54px;
+    border-radius: 14px;
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    color: #fff;
+    font-size: 20px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: none;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+
+<!-- Telemetría superior izquierda -->
+<div id="hudTop">
+  <div class="wrc-badge">🇪🇸 RALLYE CIUDAD DE GRANADA 2026</div>
+  <div id="hudStageTitle">TC-1 LAS GABIAS</div>
+  <div id="hudTime">00:00.00</div>
+  <div class="hud-grid">
+    <span>Tramo: <strong><span id="hudDist">0.00</span> / <span id="hudTotalDist">3.20</span> km</strong></span>
+    <span>Daños: <strong><span id="hudDamage">0</span>%</strong></span>
+    <span>Penaliz.: <strong>+<span id="hudPenalty">0.0</span>s</strong></span>
+    <span>Superficie: <strong>TIERRA</strong></span>
+  </div>
+  <div class="progress-wrap">
+    <div id="hudProgressFill"></div>
+  </div>
+</div>
+
+<!-- Copiloto WRC -->
+<div id="pacenoteBox">
+  <div id="noteArrow">⬆</div>
+  <div class="note-info">
+    <span class="note-label">COPILOTO WRC</span>
+    <span id="noteText">RECTA SALIDA</span>
+    <span id="noteDist">En línea hacia meta</span>
+  </div>
+</div>
+
+<!-- Botones de cámara, sensibilidad y reinicio -->
+<div id="topControls">
+  <button class="hud-btn" id="btnCamView">🎥 CÁMARA (C): HELICÓPTERO 3D</button>
+  <button class="hud-btn" id="btnSteerSens">🎛️ SENSIBILIDAD: SUAVE</button>
+  <button class="hud-btn" id="btnRestartHud">🔄 REINICIAR TRAMO (R)</button>
+</div>
+
+<!-- Velocímetro y marchas -->
+<div id="tachometer">
+  <div class="tacho-row">
+    <div>
+      <span id="hudSpeed">0</span>
+      <span class="speed-unit">KM/H</span>
+    </div>
+    <div id="hudGear">N</div>
+  </div>
+  <div class="rpm-track">
+    <div id="rpmBar"></div>
+  </div>
+  <div id="hudSurface">PISTA DE TIERRA · GRIP 100%</div>
+</div>
+
+<!-- Semáforo de salida WRC -->
+<div id="countdownBox">
+  <div class="lights-row">
+    <div class="light" id="l1"></div>
+    <div class="light" id="l2"></div>
+    <div class="light" id="l3"></div>
+    <div class="light" id="l4"></div>
+    <div class="light" id="l5"></div>
+  </div>
+  <div id="cdText">PREPARADO EN SALIDA</div>
+</div>
+
+<!-- Controles táctiles -->
+<div id="touchControls">
+  <button class="touch-btn" id="tLeft">◀</button>
+  <button class="touch-btn" id="tRight">▶</button>
+  <button class="touch-btn" id="tBrake">FR</button>
+  <button class="touch-btn" id="tHandbrake">HB</button>
+  <button class="touch-btn" id="tGas">GAS</button>
+</div>
+
+<!-- Pantalla de inicio -->
+<div id="startOverlay">
+  <div class="modal-card">
+    <div class="wrc-badge">🏆 CAMPEONATO DE RALLYES DE TIERRA · GRANADA</div>
+    <h1>RALLYE CIUDAD DE GRANADA 2026</h1>
+    <p>Simulador 3D estilo <strong>WRC</strong> con pista ancha de tierra, olivares granadinos, espectadores en el tramo y cámara aérea o <strong>On-Board WRC</strong>. Tu coche ya está alineado en la salida mirando hacia la meta.</p>
+
+    <div class="stage-grid" id="stageSelector">
+      <button class="stage-btn active" data-idx="0">
+        <strong>TC-1 LAS GABIAS</strong>
+        <span>3.20 km · Tierra rápida entre olivares</span>
+      </button>
+      <button class="stage-btn" data-idx="1">
+        <strong>TC-2 ESCÚZAR</strong>
+        <span>3.80 km · Curvas enlazadas y horquillas</span>
+      </button>
+      <button class="stage-btn" data-idx="2">
+        <strong>TC-5 ANTONIO PIÑAR</strong>
+        <span>4.50 km · Tramo técnico de grava</span>
+      </button>
+      <button class="stage-btn" data-idx="3">
+        <strong>TC-6 IVÁN PIÑAR</strong>
+        <span>3.60 km · Final explosivo hacia meta</span>
+      </button>
+    </div>
+
+    <div class="controls-help">
+      <strong>Controles:</strong> <b>W / ↑</b> Acelerar · <b>S / ↓</b> Frenar / Marcha atrás · <b>A / D</b> o <b>← / →</b> Dirección suave · <b>Espacio</b> Freno de mano · <b>C</b> Cambiar Cámara (Helicóptero 3D / On-Board WRC / Cenital) · <b>R</b> Reiniciar
+    </div>
+
+    <div class="action-row">
+      <button class="btn-primary" id="btnStartStage">🏁 TOMAR SALIDA EN EL TRAMO</button>
+      <button class="btn-secondary" id="btnSoundToggle">🔊 SONIDO: ON</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal de Meta -->
+<div id="finishModal">
+  <div class="modal-card">
+    <div class="wrc-badge">🏁 META RALLYE CIUDAD DE GRANADA</div>
+    <h1 id="finishStageLabel">¡TRAMO COMPLETADO!</h1>
+    <div class="results-table">
+      <div class="res-row"><span>Tiempo en tramo:</span><strong id="resTime">00:00.00</strong></div>
+      <div class="res-row"><span>Penalizaciones:</span><strong id="resPen">+0.0 s</strong></div>
+      <div class="res-row"><span>Daños mecánicos:</span><strong id="resDamage">0%</strong></div>
+      <div class="res-row total"><span>TIEMPO OFICIAL:</span><strong id="resTotal">00:00.00</strong></div>
+    </div>
+    <div class="action-row">
+      <button class="btn-secondary" id="btnRetryStage">🔄 REPETIR TRAMO</button>
+      <button class="btn-primary" id="btnNextStage">➡️ SIGUIENTE TRAMO</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================================
+// CONFIGURACIÓN DE TRAMOS Y PARÁMETROS DEL SIMULADOR
+// ============================================================================
+const STAGES = [
+  { name: 'TC-1 LAS GABIAS', km: 3.20, seed: 101, points: 320, twist: 0.85 },
+  { name: 'TC-2 ESCÚZAR', km: 3.80, seed: 207, twist: 1.05 },
+  { name: 'TC-5 ANTONIO PIÑAR', km: 4.50, seed: 313, twist: 1.15 },
+  { name: 'TC-6 IVÁN PIÑAR', km: 3.60, seed: 419, twist: 0.95 }
+];
+
+const ROAD_HALF_WIDTH = 9.2; // Camino ancho de 18.4 metros
+let selectedStageIdx = 0;
+let trackPoints = [];
+let pacenotesList = [];
+let totalTrackLength = 1;
+
+// Estado de la carrera
+let raceState = 'PREVIEW'; // PREVIEW, COUNTDOWN, RACING, FINISHED
+let startTimeMs = 0;
+let elapsedSec = 0;
+let penaltySec = 0;
+let carDamage = 0;
+let lastFrameTime = performance.now();
+let soundEnabled = true;
+
+// Perfiles de sensibilidad de dirección (suave por defecto para evitar giros bruscos)
+const STEER_PROFILES = [
+  { label: '🎛️ SENSIBILIDAD: MUY SUAVE', respRate: 4.2, maxSteerLow: 0.56, maxSteerHigh: 0.22, curveExp: 1.55 },
+  { label: '🎛️ SENSIBILIDAD: SUAVE', respRate: 5.8, maxSteerLow: 0.68, maxSteerHigh: 0.28, curveExp: 1.40 },
+  { label: '🎛️ SENSIBILIDAD: DIRECTA', respRate: 8.2, maxSteerLow: 0.80, maxSteerHigh: 0.35, curveExp: 1.20 }
+];
+let steerProfileIdx = 1;
+
+// Estado físico del coche WRC Rally1
+const car = {
+  x: 0,
+  z: 0,
+  vx: 0,
+  vz: 0,
+  heading: 0,
+  yawRate: 0,
+  steerInputFiltered: 0,
+  wheelAngle: 0,
+  throttleFiltered: 0,
+  brakeFiltered: 0,
+  roll: 0,
+  pitch: 0,
+  rpm: 1200,
+  gear: 1,
+  nearestIdx: 0,
+  distFromCenter: 0,
+  camAngle: 0
+};
+
+// Entradas de teclado / táctil
+const keys = {};
+const touchState = { left: false, right: false, gas: false, brake: false, handbrake: false };
+
+window.addEventListener('keydown', (e) => {
+  const k = e.key.toLowerCase();
+  keys[k] = true;
+  if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) {
+    e.preventDefault();
+  }
+  if (k === 'c') cycleCameraMode();
+  if (k === 'r' && raceState !== 'PREVIEW') startStageFlow();
+});
+
+window.addEventListener('keyup', (e) => {
+  keys[e.key.toLowerCase()] = false;
+});
+
+function bindTouchBtn(id, prop) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.addEventListener('touchstart', (e) => { e.preventDefault(); touchState[prop] = true; }, { passive: false });
+  el.addEventListener('touchend', (e) => { e.preventDefault(); touchState[prop] = false; }, { passive: false });
+  el.addEventListener('mousedown', () => { touchState[prop] = true; });
+  el.addEventListener('mouseup', () => { touchState[prop] = false; });
+  el.addEventListener('mouseleave', () => { touchState[prop] = false; });
+}
+bindTouchBtn('tLeft', 'left');
+bindTouchBtn('tRight', 'right');
+bindTouchBtn('tGas', 'gas');
+bindTouchBtn('tBrake', 'brake');
+bindTouchBtn('tHandbrake', 'handbrake');
+
+// ============================================================================
+// MOTOR DE AUDIO SINTETIZADO WRC (MOTOR TURBO + GRAVA + VOZ COPILOTO)
+// ============================================================================
+let audioCtx = null;
+let engineOsc = null;
+let engineSubOsc = null;
+let engineGain = null;
+let gravelNoiseNode = null;
+let gravelGain = null;
+let lastSpokenNoteIdx = -1;
+
+function initAudio() {
+  if (audioCtx || !soundEnabled) return;
+  try {
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    audioCtx = new AudioContext();
+
+    engineOsc = audioCtx.createOscillator();
+    engineSubOsc = audioCtx.createOscillator();
+    engineGain = audioCtx.createGain();
+    const filter = audioCtx.createBiquadFilter();
+
+    engineOsc.type = 'sawtooth';
+    engineSubOsc.type = 'triangle';
+    filter.type = 'lowpass';
+    filter.frequency.value = 340;
+    engineGain.gain.value = 0.03;
+
+    engineOsc.connect(filter);
+    engineSubOsc.connect(filter);
+    filter.connect(engineGain);
+    engineGain.connect(audioCtx.destination);
+
+    engineOsc.start();
+    engineSubOsc.start();
+
+    // Ruido de grava bajo los neumáticos
+    const bufferSize = audioCtx.sampleRate * 2;
+    const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    const data = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    gravelNoiseNode = audioCtx.createBufferSource();
+    gravelNoiseNode.buffer = noiseBuffer;
+    gravelNoiseNode.loop = true;
+
+    const gravelFilter = audioCtx.createBiquadFilter();
+    gravelFilter.type = 'bandpass';
+    gravelFilter.frequency.value = 950;
+    gravelGain = audioCtx.createGain();
+    gravelGain.gain.value = 0.0;
+
+    gravelNoiseNode.connect(gravelFilter);
+    gravelFilter.connect(gravelGain);
+    gravelGain.connect(audioCtx.destination);
+    gravelNoiseNode.start();
+  } catch (err) {
+    // Ignorar si el navegador bloquea audio antes de interacción
+  }
+}
+
+function updateAudio(speed, slip, throttle) {
+  if (!audioCtx || !soundEnabled) {
+    if (engineGain) engineGain.gain.value = 0;
+    if (gravelGain) gravelGain.gain.value = 0;
+    return;
+  }
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  const baseFreq = 44 + (car.rpm / 8000) * 145;
+  engineOsc.frequency.setTargetAtTime(baseFreq, audioCtx.currentTime, 0.05);
+  engineSubOsc.frequency.setTargetAtTime(baseFreq * 0.5, audioCtx.currentTime, 0.05);
+  engineGain.gain.setTargetAtTime(0.035 + throttle * 0.04, audioCtx.currentTime, 0.06);
+
+  const gravelVol = Math.min(0.11, (speed / 45) * 0.035 + Math.min(1, slip / 6) * 0.07);
+  gravelGain.gain.setTargetAtTime(gravelVol, audioCtx.currentTime, 0.06);
+}
+
+function speakPacenote(text) {
+  if (!soundEnabled || !('speechSynthesis' in window)) return;
+  try {
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = 'es-ES';
+    utter.rate = 1.18;
+    utter.pitch = 1.05;
+    utter.volume = 0.9;
+    window.speechSynthesis.speak(utter);
+  } catch (e) {}
+}
+
+// ============================================================================
+// ESCENA 3D THREE.JS (TERRENO FIJO, PISTA ANCHA, OLIVOS, ESPECTADORES Y COCHE)
+// ============================================================================
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xc9d8c5);
+scene.fog = new THREE.FogExp2(0xc9d8c5, 0.0022);
+
+const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.25, 1600);
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// Iluminación solar andaluza
+const hemiLight = new THREE.HemisphereLight(0xfffbeb, 0x5c5338, 0.72);
+scene.add(hemiLight);
+
+const sunLight = new THREE.DirectionalLight(0xfff4d6, 1.25);
+sunLight.position.set(70, 130, 55);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.width = 2048;
+sunLight.shadow.mapSize.height = 2048;
+sunLight.shadow.camera.near = 10;
+sunLight.shadow.camera.far = 360;
+const dShadow = 110;
+sunLight.shadow.camera.left = -dShadow;
+sunLight.shadow.camera.right = dShadow;
+sunLight.shadow.camera.top = dShadow;
+sunLight.shadow.camera.bottom = -dShadow;
+sunLight.shadow.bias = -0.0005;
+scene.add(sunLight);
+scene.add(sunLight.target);
+
+// Textura procedimental de tierra/olivar fijo para el suelo estático
+function createGroundTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#756847';
+  ctx.fillRect(0, 0, 512, 512);
+
+  for (let i = 0; i < 9000; i++) {
+    const x = Math.random() * 512;
+    const y = Math.random() * 512;
+    const r = 1 + Math.random() * 3.5;
+    const pick = Math.random();
+    if (pick < 0.45) ctx.fillStyle = 'rgba(98, 86, 56, 0.35)';
+    else if (pick < 0.78) ctx.fillStyle = 'rgba(134, 120, 82, 0.30)';
+    else ctx.fillStyle = 'rgba(84, 96, 58, 0.28)';
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(900, 900);
+  tex.anisotropy = 8;
+  return tex;
+}
+
+// SUELO 100% FIJO Y ESTÁTICO (NO SE MUEVE BAJO EL COCHE)
+const groundGeo = new THREE.PlaneGeometry(24000, 24000);
+groundGeo.rotateX(-Math.PI / 2);
+const groundMat = new THREE.MeshStandardMaterial({
+  map: createGroundTexture(),
+  roughness: 0.96,
+  metalness: 0.0
+});
+const groundMesh = new THREE.Mesh(groundGeo, groundMat);
+groundMesh.position.set(0, -0.04, 0);
+groundMesh.receiveShadow = true;
+scene.add(groundMesh);
+
+// Textura procedimental del camino de grava con roderas
+function createGravelRoadTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const ctx = c.getContext('2d');
+
+  // Base tierra compactada ocre-marrón
+  ctx.fillStyle = '#b48a5a';
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Bordes con grava más suelta y oscura
+  const leftGrad = ctx.createLinearGradient(0, 0, 65, 0);
+  leftGrad.addColorStop(0, '#6e563a');
+  leftGrad.addColorStop(1, 'rgba(180,138,90,0)');
+  ctx.fillStyle = leftGrad;
+  ctx.fillRect(0, 0, 65, 512);
+
+  const rightGrad = ctx.createLinearGradient(512, 0, 447, 0);
+  rightGrad.addColorStop(0, '#6e563a');
+  rightGrad.addColorStop(1, 'rgba(180,138,90,0)');
+  ctx.fillStyle = rightGrad;
+  ctx.fillRect(447, 0, 65, 512);
+
+  // Roderas marcadas por el paso de los coches WRC
+  ctx.fillStyle = 'rgba(130, 94, 58, 0.34)';
+  ctx.fillRect(130, 0, 56, 512);
+  ctx.fillRect(326, 0, 56, 512);
+
+  // Piedrecitas y textura de grava
+  for (let i = 0; i < 6500; i++) {
+    const x = Math.random() * 512;
+    const y = Math.random() * 512;
+    const sz = 1 + Math.random() * 2.4;
+    ctx.fillStyle = Math.random() > 0.5 ? 'rgba(225, 195, 155, 0.26)' : 'rgba(85, 62, 38, 0.28)';
+    ctx.fillRect(x, y, sz, sz);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+const roadTexture = createGravelRoadTexture();
+
+// Contenedor dinámico del tramo actual
+const worldGroup = new THREE.Group();
+scene.add(worldGroup);
+
+function clearWorldGroup() {
+  while (worldGroup.children.length > 0) {
+    const obj = worldGroup.children[0];
+    worldGroup.remove(obj);
+    if (obj.geometry) obj.geometry.dispose();
+  }
+}
+
+// Crear cartel / pancarta de texto en CanvasTexture
+function createBannerTexture(text, bgColor, textColor, subText = '') {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+
+  ctx.fillStyle = bgColor;
+  ctx.fillRect(0, 0, 1024, 256);
+
+  // Franjas laterales estilo WRC
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(0, 0, 36, 256);
+  ctx.fillRect(988, 0, 36, 256);
+
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(14, 14, 996, 228);
+
+  ctx.fillStyle = textColor;
+  ctx.font = 'bold 46px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 512, subText ? 105 : 128);
+
+  if (subText) {
+    ctx.fillStyle = '#facc15';
+    ctx.font = 'bold 28px Arial, sans-serif';
+    ctx.fillText(subText, 512, 175);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.anisotropy = 8;
+  return tex;
+}
+
+// Construir arco 3D + franja pintada en el suelo para SALIDA y META
+function buildGate3D(point, labelText, subText, accentColor) {
+  const group = new THREE.Group();
+  group.position.set(point.x, 0, point.z);
+  group.rotation.y = -point.heading;
+
+  const span = ROAD_HALF_WIDTH + 1.2;
+  const postMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.5 });
+
+  // Postes laterales
+  const leftPost = new THREE.Mesh(new THREE.BoxGeometry(0.7, 6.2, 0.7), postMat);
+  leftPost.position.set(0, 3.1, -span);
+  leftPost.castShadow = true;
+
+  const rightPost = new THREE.Mesh(new THREE.BoxGeometry(0.7, 6.2, 0.7), postMat);
+  rightPost.position.set(0, 3.1, span);
+  rightPost.castShadow = true;
+
+  // Cartel superior del arco
+  const bannerTex = createBannerTexture(labelText, accentColor, '#ffffff', subText);
+  const bannerMat = new THREE.MeshBasicMaterial({ map: bannerTex });
+  const bannerBox = new THREE.Mesh(new THREE.BoxGeometry(0.65, 1.85, span * 2 + 0.7), bannerMat);
+  bannerBox.position.set(0, 5.4, 0);
+
+  // Franja pintada sobre la pista de tierra para lectura perfecta desde vista aérea
+  const roadStripTex = createBannerTexture(labelText, '#ffffff', '#0f172a', '');
+  const roadStripGeo = new THREE.PlaneGeometry(3.2, ROAD_HALF_WIDTH * 1.92);
+  roadStripGeo.rotateX(-Math.PI / 2);
+  const roadStripMat = new THREE.MeshBasicMaterial({ map: roadStripTex });
+  const roadStrip = new THREE.Mesh(roadStripGeo, roadStripMat);
+  roadStrip.position.set(0, 0.03, 0);
+
+  group.add(leftPost, rightPost, bannerBox, roadStrip);
+  worldGroup.add(group);
+}
+
+// ============================================================================
+// GENERACIÓN DEL TRAZADO DEL TRAMO (CON SALIDA RECTA MIRANDO A LA META)
+// ============================================================================
+function mulberry32(seed) {
+  return function () {
+    let t = (seed += 0x6d2b79f5);
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function isClearOfRoad(x, z, pts, skipIdx, minClearance) {
+  for (let i = 0; i < pts.length; i += 2) {
+    if (Math.abs(i - skipIdx) < 10) continue;
+    const dx = x - pts[i].x;
+    const dz = z - pts[i].z;
+    if (dx * dx + dz * dz < minClearance * minClearance) return false;
+  }
+  return true;
+}
+
+function generateStageGeometry(stage) {
+  clearWorldGroup();
+  const rand = mulberry32(stage.seed);
+  const n = stage.points;
+  const pts = [];
+
+  let x = 0;
+  let z = 0;
+  // Dirección inicial hacia el norte (-Z), mirando directo hacia el tramo y la meta
+  let heading = -Math.PI / 2;
+  let distAccum = 0;
+
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1);
+    let turn = 0;
+
+    // Los primeros 16 puntos son completamente rectos para que el coche salga mirando recto hacia la meta
+    if (i > 16 && i < n - 12) {
+      const wave1 = Math.sin(t * 24 + stage.seed * 0.1) * 0.032;
+      const wave2 = Math.sin(t * 58 + 1.3) * 0.022;
+      const hairpin = Math.sin(t * 11.5) > 0.86 ? Math.sign(Math.sin(t * 5.2)) * 0.055 : 0;
+      turn = (wave1 + wave2 + hairpin) * stage.twist;
+    }
+
+    heading += turn;
+    const step = 11.0;
+    if (i > 0) {
+      x += Math.cos(heading) * step;
+      z += Math.sin(heading) * step;
+      distAccum += step;
+    }
+
+    pts.push({
+      x,
+      z,
+      heading,
+      curvature: turn,
+      dist: distAccum
+    });
+  }
+
+  // Suavizar ligeramente los puntos intermedios manteniendo recta la salida
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 14; i < pts.length - 4; i++) {
+      pts[i].x = (pts[i - 1].x + pts[i].x * 2 + pts[i + 1].x) * 0.25;
+      pts[i].z = (pts[i - 1].z + pts[i].z * 2 + pts[i + 1].z) * 0.25;
+    }
+  }
+
+  // Recalcular ángulos y distancias exactas
+  totalTrackLength = 0;
+  for (let i = 0; i < pts.length; i++) {
+    if (i > 0) {
+      const dx = pts[i].x - pts[i - 1].x;
+      const dz = pts[i].z - pts[i - 1].z;
+      totalTrackLength += Math.hypot(dx, dz);
+      pts[i].dist = totalTrackLength;
+    }
+    const next = pts[Math.min(pts.length - 1, i + 1)];
+    const prev = pts[Math.max(0, i - 1)];
+    pts[i].heading = Math.atan2(next.z - prev.z, next.x - prev.x);
+  }
+
+  // Calcular curvatura real entre segmentos para notas del copiloto
+  for (let i = 1; i < pts.length - 1; i++) {
+    let diff = pts[i + 1].heading - pts[i - 1].heading;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    pts[i].curvature = diff;
+  }
+
+  trackPoints = pts;
+  build3DRoadRibbon(pts);
+  buildGate3D(pts[2], 'SALIDA RALLYE CIUDAD DE GRANADA', stage.name, '#dc2626');
+  buildGate3D(pts[pts.length - 3], 'META RALLYE CIUDAD DE GRANADA', 'CRONO OFICIAL WRC', '#16a34a');
+  build3DOliveGrovesAndScenery(pts, rand);
+  buildPacenotesFromTrack(pts);
+}
+
+// Construir la cinta 3D del camino de tierra ancho
+function build3DRoadRibbon(pts) {
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i];
+    const rx = -Math.sin(p.heading);
+    const rz = Math.cos(p.heading);
+
+    const lx = p.x - rx * ROAD_HALF_WIDTH;
+    const lz = p.z - rz * ROAD_HALF_WIDTH;
+    const rrx = p.x + rx * ROAD_HALF_WIDTH;
+    const rrz = p.z + rz * ROAD_HALF_WIDTH;
+
+    positions.push(lx, 0.01, lz);
+    positions.push(rrx, 0.01, rrz);
+
+    const vCoord = p.dist / 16;
+    uvs.push(0, vCoord);
+    uvs.push(1, vCoord);
+
+    if (i < pts.length - 1) {
+      const a = i * 2;
+      const b = i * 2 + 1;
+      const c = (i + 1) * 2;
+      const d = (i + 1) * 2 + 1;
+      indices.push(a, b, c);
+      indices.push(b, d, c);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+
+  const mat = new THREE.MeshStandardMaterial({
+    map: roadTexture,
+    roughness: 0.92,
+    metalness: 0.02
+  });
+
+  const roadMesh = new THREE.Mesh(geo, mat);
+  roadMesh.receiveShadow = true;
+  worldGroup.add(roadMesh);
+}
+
+// Construir olivares 3D de Granada, balizas WRC y espectadores alrededor del tramo
+function build3DOliveGrovesAndScenery(pts, rand) {
+  const oliveTransforms = [];
+  const rockTransforms = [];
+  const barrierTransforms = [];
+  const spectatorTransforms = [];
+  const tapeSegments = [];
+
+  for (let i = 4; i < pts.length - 4; i += 2) {
+    const p = pts[i];
+    const rx = -Math.sin(p.heading);
+    const rz = Math.cos(p.heading);
+
+    for (const side of [-1, 1]) {
+      // Primera fila de olivos cerca del camino
+      if (rand() < 0.78) {
+        const distFromCenter = ROAD_HALF_WIDTH + 7.5 + rand() * 34;
+        const ox = p.x + rx * distFromCenter * side + (rand() - 0.5) * 4;
+        const oz = p.z + rz * distFromCenter * side + (rand() - 0.5) * 4;
+        if (isClearOfRoad(ox, oz, pts, i, ROAD_HALF_WIDTH + 5.5)) {
+          oliveTransforms.push({
+            x: ox,
+            z: oz,
+            scale: 0.85 + rand() * 0.65,
+            rotY: rand() * Math.PI * 2
+          });
+        }
+      }
+
+      // Segunda fila de olivos más lejana
+      if (rand() < 0.65) {
+        const farDist = ROAD_HALF_WIDTH + 44 + rand() * 55;
+        const ox = p.x + rx * farDist * side;
+        const oz = p.z + rz * farDist * side;
+        if (isClearOfRoad(ox, oz, pts, i, ROAD_HALF_WIDTH + 8.0)) {
+          oliveTransforms.push({
+            x: ox,
+            z: oz,
+            scale: 0.95 + rand() * 0.75,
+            rotY: rand() * Math.PI * 2
+          });
+        }
+      }
+
+      // Rocas mediterráneas
+      if (rand() < 0.25) {
+        const rockDist = ROAD_HALF_WIDTH + 4.5 + rand() * 25;
+        const bx = p.x + rx * rockDist * side;
+        const bz = p.z + rz * rockDist * side;
+        if (isClearOfRoad(bx, bz, pts, i, ROAD_HALF_WIDTH + 3.5)) {
+          rockTransforms.push({
+            x: bx,
+            z: bz,
+            scale: 0.6 + rand() * 1.1,
+            rotY: rand() * Math.PI * 2
+          });
+        }
+      }
+    }
+
+    // Zonas de espectadores en salida, meta e interior seguro de las curvas
+    const isNearStartOrFinish = i < 16 || i > pts.length - 18;
+    const isCurveZone = Math.abs(p.curvature) > 0.024 && i % 6 === 0;
+    if ((isNearStartOrFinish && i % 4 === 0) || isCurveZone) {
+      const sidesToPopulate = isNearStartOrFinish ? [-1, 1] : [p.curvature > 0 ? 1 : -1];
+      for (const specSide of sidesToPopulate) {
+        const groupSize = 4 + Math.floor(rand() * 6);
+        const baseOffset = ROAD_HALF_WIDTH + 3.8;
+        const baseX = p.x + rx * baseOffset * specSide;
+        const baseZ = p.z + rz * baseOffset * specSide;
+
+        if (isClearOfRoad(baseX, baseZ, pts, i, ROAD_HALF_WIDTH + 2.8)) {
+          tapeSegments.push({
+            x: p.x + rx * (ROAD_HALF_WIDTH + 2.6) * specSide,
+            z: p.z + rz * (ROAD_HALF_WIDTH + 2.6) * specSide,
+            rotY: -p.heading
+          });
+
+          const shirtPalette = [0xef4444, 0xfacc15, 0x3b82f6, 0xf8fafc, 0x10b981, 0xf97316, 0xa855f7];
+          for (let s = 0; s < groupSize; s++) {
+            const along = (s - groupSize / 2) * 1.35 + (rand() - 0.5) * 0.4;
+            const depth = (s % 2) * 1.15 + rand() * 0.7;
+            const sx = baseX + Math.cos(p.heading) * along + rx * depth * specSide;
+            const sz = baseZ + Math.sin(p.heading) * along + rz * depth * specSide;
+            if (isClearOfRoad(sx, sz, pts, i, ROAD_HALF_WIDTH + 2.5)) {
+              const lookAngle = Math.atan2(p.z - sz, p.x - sx);
+              spectatorTransforms.push({
+                x: sx,
+                z: sz,
+                rotY: -lookAngle + Math.PI / 2,
+                scale: 0.92 + rand() * 0.18,
+                color: shirtPalette[Math.floor(rand() * shirtPalette.length)]
+              });
+            }
+          }
+        }
+      }
+    }
+
+    // Balizas de seguridad WRC en exterior de curvas
+    if (Math.abs(p.curvature) > 0.036 && i % 2 === 0) {
+      const outsideSide = p.curvature > 0 ? -1 : 1;
+      const bx = p.x + rx * (ROAD_HALF_WIDTH + 1.5) * outsideSide;
+      const bz = p.z + rz * (ROAD_HALF_WIDTH + 1.5) * outsideSide;
+      barrierTransforms.push({ x: bx, z: bz, rotY: -p.heading });
+    }
+  }
+
+  // InstancedMesh para Olivos 3D (tronco + doble copa verde oliva plateado)
+  if (oliveTransforms.length > 0) {
+    const count = oliveTransforms.length;
+    const trunkGeo = new THREE.CylinderGeometry(0.28, 0.52, 2.3, 7);
+    trunkGeo.translate(0, 1.15, 0);
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4a3520, roughness: 0.95 });
+    const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, count);
+    trunkInst.castShadow = true;
+    trunkInst.receiveShadow = true;
+
+    const crownLowerGeo = new THREE.DodecahedronGeometry(2.35, 1);
+    crownLowerGeo.scale(1.25, 0.72, 1.25);
+    crownLowerGeo.translate(0, 3.1, 0);
+    const crownLowerMat = new THREE.MeshStandardMaterial({ color: 0x5c7244, roughness: 0.88 });
+    const crownLowerInst = new THREE.InstancedMesh(crownLowerGeo, crownLowerMat, count);
+    crownLowerInst.castShadow = true;
+    crownLowerInst.receiveShadow = true;
+
+    const crownUpperGeo = new THREE.DodecahedronGeometry(1.75, 1);
+    crownUpperGeo.scale(1.18, 0.78, 1.18);
+    crownUpperGeo.translate(0.25, 4.15, -0.15);
+    const crownUpperMat = new THREE.MeshStandardMaterial({ color: 0x738a57, roughness: 0.85 });
+    const crownUpperInst = new THREE.InstancedMesh(crownUpperGeo, crownUpperMat, count);
+    crownUpperInst.castShadow = true;
+
+    const dummy = new THREE.Object3D();
+    oliveTransforms.forEach((o, idx) => {
+      dummy.position.set(o.x, 0, o.z);
+      dummy.rotation.set(0, o.rotY, 0);
+      dummy.scale.setScalar(o.scale);
+      dummy.updateMatrix();
+      trunkInst.setMatrixAt(idx, dummy.matrix);
+      crownLowerInst.setMatrixAt(idx, dummy.matrix);
+      crownUpperInst.setMatrixAt(idx, dummy.matrix);
+    });
+
+    worldGroup.add(trunkInst, crownLowerInst, crownUpperInst);
+  }
+
+  // Rocas 3D
+  if (rockTransforms.length > 0) {
+    const rockGeo = new THREE.DodecahedronGeometry(0.95, 0);
+    rockGeo.scale(1.3, 0.65, 1.1);
+    rockGeo.translate(0, 0.35, 0);
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0x8c8270, roughness: 0.95 });
+    const rockInst = new THREE.InstancedMesh(rockGeo, rockMat, rockTransforms.length);
+    rockInst.castShadow = true;
+    rockInst.receiveShadow = true;
+
+    const dummy = new THREE.Object3D();
+    rockTransforms.forEach((r, idx) => {
+      dummy.position.set(r.x, 0, r.z);
+      dummy.rotation.set(0, r.rotY, 0);
+      dummy.scale.setScalar(r.scale);
+      dummy.updateMatrix();
+      rockInst.setMatrixAt(idx, dummy.matrix);
+    });
+    worldGroup.add(rockInst);
+  }
+
+  // Balizas WRC en curvas
+  if (barrierTransforms.length > 0) {
+    const postGeo = new THREE.BoxGeometry(0.35, 1.25, 1.8);
+    postGeo.translate(0, 0.62, 0);
+    const postMat = new THREE.MeshStandardMaterial({ color: 0xff461e, roughness: 0.5 });
+    const postInst = new THREE.InstancedMesh(postGeo, postMat, barrierTransforms.length);
+    postInst.castShadow = true;
+
+    const dummy = new THREE.Object3D();
+    barrierTransforms.forEach((b, idx) => {
+      dummy.position.set(b.x, 0, b.z);
+      dummy.rotation.set(0, b.rotY, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      postInst.setMatrixAt(idx, dummy.matrix);
+    });
+    worldGroup.add(postInst);
+  }
+
+  // Cinta de seguridad y estacas
+  if (tapeSegments.length > 0) {
+    const stakeGeo = new THREE.CylinderGeometry(0.06, 0.06, 1.15, 6);
+    stakeGeo.translate(0, 0.57, 0);
+    const stakeMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.5 });
+    const stakeInst = new THREE.InstancedMesh(stakeGeo, stakeMat, tapeSegments.length * 2);
+
+    const tapeGeo = new THREE.BoxGeometry(8.5, 0.11, 0.04);
+    tapeGeo.translate(0, 0.98, 0);
+    const tapeMat = new THREE.MeshBasicMaterial({ color: 0xff461e });
+    const tapeInst = new THREE.InstancedMesh(tapeGeo, tapeMat, tapeSegments.length);
+
+    const dummy = new THREE.Object3D();
+    tapeSegments.forEach((t, idx) => {
+      dummy.position.set(t.x, 0, t.z);
+      dummy.rotation.set(0, t.rotY, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      tapeInst.setMatrixAt(idx, dummy.matrix);
+
+      const dx = Math.cos(-t.rotY) * 4.1;
+      const dz = Math.sin(-t.rotY) * 4.1;
+      dummy.position.set(t.x - dx, 0, t.z - dz);
+      dummy.updateMatrix();
+      stakeInst.setMatrixAt(idx * 2, dummy.matrix);
+
+      dummy.position.set(t.x + dx, 0, t.z + dz);
+      dummy.updateMatrix();
+      stakeInst.setMatrixAt(idx * 2 + 1, dummy.matrix);
+    });
+    worldGroup.add(stakeInst, tapeInst);
+  }
+
+  // Espectadores 3D alrededor del tramo
+  if (spectatorTransforms.length > 0) {
+    const sCount = spectatorTransforms.length;
+    const legsGeo = new THREE.CylinderGeometry(0.16, 0.14, 0.85, 7);
+    legsGeo.translate(0, 0.425, 0);
+    const legsMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 });
+    const legsInst = new THREE.InstancedMesh(legsGeo, legsMat, sCount);
+    legsInst.castShadow = true;
+
+    const torsoGeo = new THREE.BoxGeometry(0.44, 0.62, 0.26);
+    torsoGeo.translate(0, 1.14, 0);
+    const torsoMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75 });
+    const torsoInst = new THREE.InstancedMesh(torsoGeo, torsoMat, sCount);
+    torsoInst.castShadow = true;
+
+    const headGeo = new THREE.SphereGeometry(0.16, 8, 8);
+    headGeo.translate(0, 1.62, 0);
+    const headMat = new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.7 });
+    const headInst = new THREE.InstancedMesh(headGeo, headMat, sCount);
+    headInst.castShadow = true;
+
+    const dummy = new THREE.Object3D();
+    const col = new THREE.Color();
+    spectatorTransforms.forEach((sp, idx) => {
+      dummy.position.set(sp.x, 0, sp.z);
+      dummy.rotation.set(0, sp.rotY, 0);
+      dummy.scale.setScalar(sp.scale);
+      dummy.updateMatrix();
+      legsInst.setMatrixAt(idx, dummy.matrix);
+      torsoInst.setMatrixAt(idx, dummy.matrix);
+      headInst.setMatrixAt(idx, dummy.matrix);
+
+      col.setHex(sp.color);
+      torsoInst.setColorAt(idx, col);
+    });
+    if (torsoInst.instanceColor) torsoInst.instanceColor.needsUpdate = true;
+    worldGroup.add(legsInst, torsoInst, headInst);
+  }
+}
+
+// Generar notas de copiloto automáticas según curvas
+function buildPacenotesFromTrack(pts) {
+  pacenotesList = [];
+  for (let i = 18; i < pts.length - 12; i += 10) {
+    let maxCurv = 0;
+    for (let j = i; j < Math.min(pts.length - 2, i + 10); j++) {
+      if (Math.abs(pts[j].curvature) > Math.abs(maxCurv)) {
+        maxCurv = pts[j].curvature;
+      }
+    }
+    const absC = Math.abs(maxCurv);
+    const isRight = maxCurv > 0;
+    const dirWord = isRight ? 'DERECHA' : 'IZQUIERDA';
+    const arrow = isRight ? '↱' : '↰';
+
+    if (absC > 0.085) {
+      pacenotesList.push({ idx: i, dist: pts[i].dist, text: `HORQUILLA ${dirWord}`, arrow: isRight ? '↷' : '↶', color: '#ef4444' });
+    } else if (absC > 0.058) {
+      pacenotesList.push({ idx: i, dist: pts[i].dist, text: `${dirWord} 2 CERRADA`, arrow, color: '#f97316' });
+    } else if (absC > 0.036) {
+      pacenotesList.push({ idx: i, dist: pts[i].dist, text: `${dirWord} 4 MEDIA`, arrow, color: '#facc15' });
+    } else if (absC > 0.020) {
+      pacenotesList.push({ idx: i, dist: pts[i].dist, text: `${dirWord} 6 A FONDO`, arrow: isRight ? '↗' : '↖', color: '#22c55e' });
+    }
+  }
+  pacenotesList.push({
+    idx: pts.length - 4,
+    dist: pts[pts.length - 4].dist,
+    text: '¡META A FONDO!',
+    arrow: '🏁',
+    color: '#22c55e'
+  });
+}
+
+// ============================================================================
+// MODELO 3D DEL COCHE WRC RALLY1 (CON INTERIOR ON-BOARD Y VOLANTE MÓVIL)
+// ============================================================================
+const carRoot = new THREE.Group();
+const carBodyTilt = new THREE.Group();
+carRoot.add(carBodyTilt);
+scene.add(carRoot);
+
+const exteriorCabinGroup = new THREE.Group();
+const cockpitOnBoardGroup = new THREE.Group();
+carBodyTilt.add(exteriorCabinGroup, cockpitOnBoardGroup);
+
+const steeringWheelPivot = new THREE.Group();
+let onboardDashGearMesh = null;
+
+// Textura dinámica para el display digital del salpicadero On-Board
+const dashCanvas = document.createElement('canvas');
+dashCanvas.width = 256;
+dashCanvas.height = 128;
+const dashCtx = dashCanvas.getContext('2d');
+const dashDisplayTex = new THREE.CanvasTexture(dashCanvas);
+
+function updateOnboardDashboardTexture(speedKmh, gearLabel) {
+  dashCtx.fillStyle = '#090d14';
+  dashCtx.fillRect(0, 0, 256, 128);
+  dashCtx.strokeStyle = '#ff461e';
+  dashCtx.lineWidth = 6;
+  dashCtx.strokeRect(4, 4, 248, 120);
+
+  dashCtx.fillStyle = '#facc15';
+  dashCtx.font = 'bold 64px monospace';
+  dashCtx.textAlign = 'center';
+  dashCtx.fillText(String(gearLabel), 68, 86);
+
+  dashCtx.fillStyle = '#ffffff';
+  dashCtx.font = 'bold 46px monospace';
+  dashCtx.fillText(String(speedKmh), 178, 76);
+
+  dashCtx.fillStyle = '#94a3b8';
+  dashCtx.font = 'bold 18px sans-serif';
+  dashCtx.fillText('KM/H', 178, 106);
+
+  dashDisplayTex.needsUpdate = true;
+}
+updateOnboardDashboardTexture(0, 'N');
+
+const wheelMeshes = [];
+let brakeLightLeft, brakeLightRight;
+
+function buildWRCCar3D() {
+  const redPaint = new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.28, metalness: 0.35 });
+  const darkCarbon = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.55, metalness: 0.4 });
+  const whiteAccent = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.15, metalness: 0.85 });
+
+  // Chasis principal y capó delantero (visible tanto desde fuera como en On-Board)
+  const chassis = new THREE.Mesh(new THREE.BoxGeometry(4.35, 0.58, 1.94), redPaint);
+  chassis.position.set(0, 0.56, 0);
+  chassis.castShadow = true;
+  carBodyTilt.add(chassis);
+
+  // Capó delantero con toma de aire y franjas blancas WRC
+  const hoodStripeL = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.02, 0.24), whiteAccent);
+  hoodStripeL.position.set(1.32, 0.86, -0.38);
+  const hoodStripeR = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.02, 0.24), whiteAccent);
+  hoodStripeR.position.set(1.32, 0.86, 0.38);
+  const hoodScoop = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.09, 0.48), darkCarbon);
+  hoodScoop.position.set(1.22, 0.89, 0);
+  carBodyTilt.add(hoodStripeL, hoodStripeR, hoodScoop);
+
+  // Pasos de rueda ensanchados Rally1
+  const archGeo = new THREE.BoxGeometry(1.05, 0.42, 2.08);
+  const frontArch = new THREE.Mesh(archGeo, darkCarbon);
+  frontArch.position.set(1.35, 0.48, 0);
+  const rearArch = new THREE.Mesh(archGeo, darkCarbon);
+  rearArch.position.set(-1.35, 0.48, 0);
+  carBodyTilt.add(frontArch, rearArch);
+
+  // Cabina exterior (se oculta automáticamente en vista On-Board para visión cristalina)
+  const cabinRoof = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.54, 1.62), whiteAccent);
+  cabinRoof.position.set(-0.25, 1.12, 0);
+  cabinRoof.castShadow = true;
+
+  const windshield = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.48, 1.56), glassMat);
+  windshield.position.set(-0.22, 1.09, 0);
+  exteriorCabinGroup.add(cabinRoof, windshield);
+
+  // Gran alerón trasero Rally1
+  const wingBlade = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.08, 1.98), darkCarbon);
+  wingBlade.position.set(-2.05, 1.44, 0);
+  wingBlade.castShadow = true;
+  const wingEndL = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.42, 0.06), redPaint);
+  wingEndL.position.set(-2.05, 1.35, -0.98);
+  const wingEndR = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.42, 0.06), redPaint);
+  wingEndR.position.set(-2.05, 1.35, 0.98);
+  carBodyTilt.add(wingBlade, wingEndL, wingEndR);
+
+  // Faros delanteros y luces de freno traseras
+  const headMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+  const hlL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.16, 0.36), headMat);
+  hlL.position.set(2.16, 0.64, -0.66);
+  const hlR = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.16, 0.36), headMat);
+  hlR.position.set(2.16, 0.64, 0.66);
+
+  const brakeMatL = new THREE.MeshBasicMaterial({ color: 0x7f1d1d });
+  const brakeMatR = new THREE.MeshBasicMaterial({ color: 0x7f1d1d });
+  brakeLightLeft = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.16, 0.42), brakeMatL);
+  brakeLightLeft.position.set(-2.16, 0.68, -0.64);
+  brakeLightRight = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.16, 0.42), brakeMatR);
+  brakeLightRight.position.set(-2.16, 0.68, 0.64);
+  carBodyTilt.add(hlL, hlR, brakeLightLeft, brakeLightRight);
+
+  // Interior detallado para vista On-Board WRC
+  const dashboard = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.22, 1.74), darkCarbon);
+  dashboard.position.set(0.56, 0.96, 0);
+  cockpitOnBoardGroup.add(dashboard);
+
+  const dashScreenGeo = new THREE.PlaneGeometry(0.24, 0.11);
+  const dashScreenMat = new THREE.MeshBasicMaterial({ map: dashDisplayTex });
+  onboardDashGearMesh = new THREE.Mesh(dashScreenGeo, dashScreenMat);
+  onboardDashGearMesh.position.set(0.35, 1.10, -0.34);
+  onboardDashGearMesh.rotation.y = -Math.PI / 2;
+  onboardDashGearMesh.rotation.x = 0.28;
+  cockpitOnBoardGroup.add(onboardDashGearMesh);
+
+  const pillarGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.74, 8);
+  const aPillarLeft = new THREE.Mesh(pillarGeo, whiteAccent);
+  aPillarLeft.position.set(0.46, 1.24, -0.84);
+  aPillarLeft.rotation.z = 0.58;
+  const aPillarRight = new THREE.Mesh(pillarGeo, whiteAccent);
+  aPillarRight.position.set(0.46, 1.24, 0.84);
+  aPillarRight.rotation.z = 0.58;
+  cockpitOnBoardGroup.add(aPillarLeft, aPillarRight);
+
+  const wiper = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.015, 0.68), darkCarbon);
+  wiper.position.set(0.65, 1.01, -0.15);
+  wiper.rotation.y = 0.14;
+  cockpitOnBoardGroup.add(wiper);
+
+  steeringWheelPivot.position.set(0.28, 1.00, -0.34);
+  steeringWheelPivot.rotation.z = 0.36;
+  const wheelRim = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.019, 10, 24), darkCarbon);
+  wheelRim.rotation.y = Math.PI / 2;
+  const wheelSpoke = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.035, 0.27), darkCarbon);
+  const topMarker = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.032, 0.028), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+  topMarker.position.set(0, 0.145, 0);
+  steeringWheelPivot.add(wheelRim, wheelSpoke, topMarker);
+  cockpitOnBoardGroup.add(steeringWheelPivot);
+
+  // 4 Ruedas de tierra con llantas blancas de rally
+  const tireGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.28, 16);
+  tireGeo.rotateX(Math.PI / 2);
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x171717, roughness: 0.9 });
+  const rimGeo = new THREE.CylinderGeometry(0.23, 0.23, 0.29, 12);
+  rimGeo.rotateX(Math.PI / 2);
+
+  const wheelCoords = [
+    { x: 1.35, z: -0.94, front: true },
+    { x: 1.35, z: 0.94, front: true },
+    { x: -1.35, z: -0.94, front: false },
+    { x: -1.35, z: 0.94, front: false }
+  ];
+
+  wheelCoords.forEach((wc) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(wc.x, 0.38, wc.z);
+    const tire = new THREE.Mesh(tireGeo, tireMat);
+    const rim = new THREE.Mesh(rimGeo, whiteAccent);
+    tire.castShadow = true;
+    pivot.add(tire, rim);
+    carRoot.add(pivot);
+    wheelMeshes.push({ pivot, front: wc.front });
+  });
+}
+buildWRCCar3D();
+
+// ============================================================================
+// PARTÍCULAS DE POLVO DE TIERRA 3D
+// ============================================================================
+const DUST_COUNT = 140;
+const dustParticles = [];
+const dustGeo = new THREE.DodecahedronGeometry(0.45, 0);
+const dustMat = new THREE.MeshBasicMaterial({ color: 0xd6b488, transparent: true, opacity: 0.55 });
+const dustInst = new THREE.InstancedMesh(dustGeo, dustMat, DUST_COUNT);
+scene.add(dustInst);
+let dustCursor = 0;
+
+for (let i = 0; i < DUST_COUNT; i++) {
+  dustParticles.push({ active: false, x: 0, y: -10, z: 0, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 1, scale: 1 });
+}
+
+function spawnDust(x, z, vx, vz, intensity) {
+  const p = dustParticles[dustCursor];
+  dustCursor = (dustCursor + 1) % DUST_COUNT;
+  p.active = true;
+  p.x = x + (Math.random() - 0.5) * 0.6;
+  p.y = 0.25 + Math.random() * 0.2;
+  p.z = z + (Math.random() - 0.5) * 0.6;
+  p.vx = vx * 0.2 + (Math.random() - 0.5) * 2.2;
+  p.vy = 0.9 + Math.random() * 1.4 * intensity;
+  p.vz = vz * 0.2 + (Math.random() - 0.5) * 2.2;
+  p.life = 0;
+  p.maxLife = 0.45 + Math.random() * 0.35;
+  p.scale = 0.6 + intensity * 1.3;
+}
+
+const dummyDust = new THREE.Object3D();
+function updateDust(dt) {
+  for (let i = 0; i < DUST_COUNT; i++) {
+    const p = dustParticles[i];
+    if (!p.active) {
+      dummyDust.position.set(0, -50, 0);
+      dummyDust.scale.setScalar(0.01);
+      dummyDust.updateMatrix();
+      dustInst.setMatrixAt(i, dummyDust.matrix);
+      continue;
+    }
+    p.life += dt;
+    if (p.life >= p.maxLife) {
+      p.active = false;
+      continue;
+    }
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.z += p.vz * dt;
+    const progress = p.life / p.maxLife;
+    const sc = p.scale * (1 + progress * 1.5) * (1 - progress);
+    dummyDust.position.set(p.x, p.y, p.z);
+    dummyDust.scale.setScalar(Math.max(0.01, sc));
+    dummyDust.updateMatrix();
+    dustInst.setMatrixAt(i, dummyDust.matrix);
+  }
+  dustInst.instanceMatrix.needsUpdate = true;
+}
+
+// ============================================================================
+// MODOS DE CÁMARA 3D (HELICÓPTERO 3D, ON-BOARD WRC, CENITAL ALTA)
+// ============================================================================
+let cameraMode = 0;
+const CAMERA_MODES = [
+  { label: '🎥 CÁMARA (C): HELICÓPTERO 3D', fov: 48 },
+  { label: '🎥 CÁMARA (C): ON-BOARD WRC', fov: 62 },
+  { label: '🎥 CÁMARA (C): CENITAL ALTA 3D', fov: 46 }
+];
+
+function cycleCameraMode() {
+  cameraMode = (cameraMode + 1) % CAMERA_MODES.length;
+  const mode = CAMERA_MODES[cameraMode];
+  document.getElementById('btnCamView').textContent = mode.label;
+  camera.fov = mode.fov;
+  camera.updateProjectionMatrix();
+  exteriorCabinGroup.visible = cameraMode !== 1;
+}
+
+function updateCamera3D(dt, isOffRoad = false, speed = 0) {
+  const dirX = Math.cos(car.heading);
+  const dirZ = Math.sin(car.heading);
+  const rightX = -dirZ;
+  const rightZ = dirX;
+  const nowSec = performance.now() * 0.001;
+
+  if (cameraMode === 1) {
+    // Vista On-Board WRC limpia y estable sobre el capó mirando hacia la meta
+    const smoothBob = speed > 1.5
+      ? Math.sin(nowSec * (14 + speed * 0.45)) * (isOffRoad ? 0.018 : 0.005)
+      : 0;
+
+    const eyeX = car.x + dirX * 0.04 - rightX * 0.34;
+    const eyeY = 1.33 + car.pitch * 0.25 + smoothBob;
+    const eyeZ = car.z + dirZ * 0.04 - rightZ * 0.34;
+
+    camera.position.set(eyeX, eyeY, eyeZ);
+
+    const lookYaw = car.heading + car.steerInputFiltered * 0.16;
+    const lookDirX = Math.cos(lookYaw);
+    const lookDirZ = Math.sin(lookYaw);
+    const lookHeight = 0.88 + car.pitch * 1.8;
+
+    camera.lookAt(eyeX + lookDirX * 22, lookHeight, eyeZ + lookDirZ * 22);
+  } else {
+    // Vista aérea desde arriba orientada detrás del coche mirando hacia delante (meta)
+    let angleDiff = car.heading - car.camAngle;
+    while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+    while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+    const smoothFactor = 1 - Math.exp(-7.5 * dt);
+    car.camAngle += angleDiff * smoothFactor;
+
+    const cDirX = Math.cos(car.camAngle);
+    const cDirZ = Math.sin(car.camAngle);
+
+    const height = cameraMode === 0 ? 27 + Math.min(4.5, speed * 0.07) : 44;
+    const distBehind = cameraMode === 0 ? 17.5 : 10.5;
+    const lookAheadDist = cameraMode === 0 ? 14.0 : 11.0;
+
+    const smoothSway = isOffRoad ? Math.sin(nowSec * 28) * 0.08 : 0;
+
+    camera.position.set(
+      car.x - cDirX * distBehind + smoothSway,
+      height,
+      car.z - cDirZ * distBehind - smoothSway
+    );
+
+    camera.lookAt(
+      car.x + cDirX * lookAheadDist,
+      0.5,
+      car.z + cDirZ * lookAheadDist
+    );
+  }
+
+  sunLight.position.set(car.x + 70, 130, car.z + 55);
+  sunLight.target.position.set(car.x, 0, car.z);
+}
+
+// ============================================================================
+// POSICIONAMIENTO EN SALIDA Y SECUENCIA DE SEMÁFORO WRC
+// ============================================================================
+function placeCarAtStartLine() {
+  const startPt = trackPoints[0];
+  const aheadPt = trackPoints[3];
+  const initialHeading = Math.atan2(aheadPt.z - startPt.z, aheadPt.x - startPt.x);
+
+  car.x = startPt.x;
+  car.z = startPt.z;
+  car.vx = 0;
+  car.vz = 0;
+  car.heading = initialHeading;
+  car.camAngle = initialHeading;
+  car.yawRate = 0;
+  car.steerInputFiltered = 0;
+  car.wheelAngle = 0;
+  car.throttleFiltered = 0;
+  car.brakeFiltered = 0;
+  car.roll = 0;
+  car.pitch = 0;
+  car.rpm = 1200;
+  car.gear = 1;
+  car.nearestIdx = 0;
+  car.distFromCenter = 0;
+
+  carRoot.position.set(car.x, 0, car.z);
+  carRoot.rotation.y = -car.heading;
+  updateCamera3D(0.016, false, 0);
+}
+
+let countdownTimerIds = [];
+function startStageFlow() {
+  initAudio();
+  countdownTimerIds.forEach((id) => clearTimeout(id));
+  countdownTimerIds = [];
+
+  document.getElementById('startOverlay').style.display = 'none';
+  document.getElementById('finishModal').classList.remove('visible');
+
+  const stage = STAGES[selectedStageIdx];
+  document.getElementById('hudStageTitle').textContent = stage.name;
+  document.getElementById('hudTotalDist').textContent = stage.km.toFixed(2);
+  document.getElementById('hudDist').textContent = '0.00';
+  document.getElementById('hudTime').textContent = '00:00.00';
+  document.getElementById('hudProgressFill').style.width = '0%';
+
+  penaltySec = 0;
+  carDamage = 0;
+  elapsedSec = 0;
+  lastSpokenNoteIdx = -1;
+  document.getElementById('hudDamage').textContent = '0';
+  document.getElementById('hudPenalty').textContent = '0.0';
+
+  generateStageGeometry(stage);
+  placeCarAtStartLine();
+
+  raceState = 'COUNTDOWN';
+  const cdBox = document.getElementById('countdownBox');
+  const cdText = document.getElementById('cdText');
+  const lights = ['l1', 'l2', 'l3', 'l4', 'l5'].map((id) => document.getElementById(id));
+  lights.forEach((l) => { l.className = 'light'; });
+  cdBox.style.display = 'flex';
+  cdText.textContent = 'SALIDA EN 3...';
+
+  speakPacenote('Preparado en salida. Tres, dos, uno, ¡ya!');
+
+  lights.forEach((light, idx) => {
+    const tId = setTimeout(() => {
+      light.classList.add('on');
+      cdText.textContent = idx < 3 ? `SALIDA EN ${3 - idx}...` : '¡LISTOS!';
+    }, (idx + 1) * 450);
+    countdownTimerIds.push(tId);
+  });
+
+  const goId = setTimeout(() => {
+    lights.forEach((l) => {
+      l.classList.remove('on');
+      l.classList.add('go');
+    });
+    cdText.textContent = '¡YA! ¡A FONDO!';
+    raceState = 'RACING';
+    startTimeMs = performance.now();
+  }, 2650);
+  countdownTimerIds.push(goId);
+
+  const hideId = setTimeout(() => {
+    cdBox.style.display = 'none';
+  }, 3550);
+  countdownTimerIds.push(hideId);
+}
+
+// ============================================================================
+// FÍSICA DE CONDUCCIÓN WRC SOBRE TIERRA (CONTROLES SUAVES Y PROGRESIVOS)
+// ============================================================================
+function findNearestTrackPoint() {
+  let bestIdx = car.nearestIdx;
+  let bestDistSq = Infinity;
+  const minI = Math.max(0, car.nearestIdx - 20);
+  const maxI = Math.min(trackPoints.length - 1, car.nearestIdx + 45);
+
+  for (let i = minI; i <= maxI; i++) {
+    const dx = car.x - trackPoints[i].x;
+    const dz = car.z - trackPoints[i].z;
+    const d2 = dx * dx + dz * dz;
+    if (d2 < bestDistSq) {
+      bestDistSq = d2;
+      bestIdx = i;
+    }
+  }
+  car.nearestIdx = bestIdx;
+  car.distFromCenter = Math.sqrt(bestDistSq);
+}
+
+function formatRallyTime(sec) {
+  const mins = Math.floor(sec / 60);
+  const rem = sec % 60;
+  return `${String(mins).padStart(2, '0')}:${rem.toFixed(2).padStart(5, '0')}`;
+}
+
+function updatePhysics(dt) {
+  const dirX = Math.cos(car.heading);
+  const dirZ = Math.sin(car.heading);
+  const rightX = -dirZ;
+  const rightZ = dirX;
+
+  let forwardSpeed = car.vx * dirX + car.vz * dirZ;
+  let lateralSpeed = car.vx * rightX + car.vz * rightZ;
+  const totalSpeed = Math.hypot(car.vx, car.vz);
+
+  if (raceState !== 'RACING') {
+    updateCamera3D(dt, false, 0);
+    updateDust(dt);
+    updateAudio(0, 0, 0);
+    return;
+  }
+
+  // Leer entradas
+  const rawGas = (keys['w'] || keys['arrowup'] || touchState.gas) ? 1 : 0;
+  const rawBrake = (keys['s'] || keys['arrowdown'] || touchState.brake) ? 1 : 0;
+  const rawLeft = (keys['a'] || keys['arrowleft'] || touchState.left) ? 1 : 0;
+  const rawRight = (keys['d'] || keys['arrowright'] || touchState.right) ? 1 : 0;
+  const handbrake = (keys[' '] || touchState.handbrake) ? 1 : 0;
+
+  // Filtrado suave en gas, freno y dirección (evita giros bruscos)
+  const prof = STEER_PROFILES[steerProfileIdx];
+  car.throttleFiltered += (rawGas - car.throttleFiltered) * (1 - Math.exp(-9.0 * dt));
+  car.brakeFiltered += (rawBrake - car.brakeFiltered) * (1 - Math.exp(-11.0 * dt));
+
+  const targetSteer = rawRight - rawLeft;
+  car.steerInputFiltered += (targetSteer - car.steerInputFiltered) * (1 - Math.exp(-prof.respRate * dt));
+
+  // Curva no lineal y atenuación de giro a alta velocidad
+  const absSteer = Math.abs(car.steerInputFiltered);
+  const shapedSteer = Math.sign(car.steerInputFiltered) * Math.pow(absSteer, prof.curveExp);
+  const speedRatio = Math.min(1, totalSpeed / 44);
+  const maxSteerAngle = prof.maxSteerLow * (1 - speedRatio) + prof.maxSteerHigh * speedRatio;
+  car.wheelAngle = shapedSteer * maxSteerAngle;
+
+  // Comprobar posición respecto al camino de tierra
+  findNearestTrackPoint();
+  const isOffRoad = car.distFromCenter > ROAD_HALF_WIDTH + 0.8;
+  const damageFactor = 1 - (carDamage / 100) * 0.25;
+
+  // Aceleración AWD, frenada y marcha atrás
+  let longForce = 0;
+  if (car.throttleFiltered > 0.02) {
+    if (forwardSpeed >= -1.0) {
+      const accelPower = (isOffRoad ? 19.5 : 27.5) * damageFactor;
+      longForce += car.throttleFiltered * accelPower;
+    } else {
+      longForce += car.throttleFiltered * 34.0;
+    }
+  }
+
+  if (car.brakeFiltered > 0.02) {
+    if (forwardSpeed > 1.2) {
+      longForce -= car.brakeFiltered * 36.0;
+    } else {
+      // Marcha atrás suave
+      longForce -= car.brakeFiltered * 14.5;
+    }
+  }
+
+  // Resistencia aerodinámica y rodadura en grava
+  const rollingDrag = isOffRoad ? 1.15 : 0.42;
+  longForce -= forwardSpeed * rollingDrag;
+  longForce -= forwardSpeed * Math.abs(forwardSpeed) * 0.0085;
+
+  forwardSpeed += longForce * dt;
+  forwardSpeed = Math.max(-14, Math.min(48, forwardSpeed));
+
+  // Agarre lateral en grava (permite derrapes controlados y freno de mano en horquillas)
+  const lateralGrip = handbrake ? 2.4 : (isOffRoad ? 4.2 : 6.4);
+  lateralSpeed -= lateralSpeed * Math.min(1, lateralGrip * dt);
+
+  // Velocidad angular de giro suave y natural
+  const steerEffectiveness = Math.min(1, totalSpeed / 4.2);
+  const reverseSign = forwardSpeed >= -0.2 ? 1 : -1;
+  const handbrakeBonus = handbrake ? 1.42 : 1.0;
+  const targetYawRate = car.wheelAngle * 2.35 * steerEffectiveness * reverseSign * handbrakeBonus;
+  car.yawRate += (targetYawRate - car.yawRate) * (1 - Math.exp(-10.0 * dt));
+  car.heading += car.yawRate * dt;
+
+  // Reconstruir velocidad global (vx, vz)
+  const newDirX = Math.cos(car.heading);
+  const newDirZ = Math.sin(car.heading);
+  const newRightX = -newDirZ;
+  const newRightZ = newDirX;
+
+  car.vx = newDirX * forwardSpeed + newRightX * lateralSpeed;
+  car.vz = newDirZ * forwardSpeed + newRightZ * lateralSpeed;
+
+  car.x += car.vx * dt;
+  car.z += car.vz * dt;
+
+  // Penalización y daños si se sale muy lejos del tramo
+  if (car.distFromCenter > ROAD_HALF_WIDTH + 6.5) {
+    penaltySec += dt * 1.5;
+    carDamage = Math.min(100, carDamage + dt * 2.2);
+  }
+
+  // Balanceo de suspensión y giro de ruedas/volante 3D
+  car.roll += (-lateralSpeed * 0.016 - car.roll) * (1 - Math.exp(-10 * dt));
+  car.pitch += (-longForce * 0.0022 - car.pitch) * (1 - Math.exp(-10 * dt));
+
+  carRoot.position.set(car.x, 0, car.z);
+  carRoot.rotation.y = -car.heading;
+  carBodyTilt.rotation.x = car.roll;
+  carBodyTilt.rotation.z = car.pitch;
+
+  steeringWheelPivot.rotation.x = -car.steerInputFiltered * 1.35;
+
+  wheelMeshes.forEach((w) => {
+    if (w.front) w.pivot.rotation.y = -car.wheelAngle;
+    w.pivot.children[0].rotation.z -= forwardSpeed * dt * 2.5;
+  });
+
+  // Luces de freno
+  const brakingNow = car.brakeFiltered > 0.1 || handbrake > 0;
+  brakeLightLeft.material.color.setHex(brakingNow ? 0xff1e1e : 0x7f1d1d);
+  brakeLightRight.material.color.setHex(brakingNow ? 0xff1e1e : 0x7f1d1d);
+
+  // Polvo trasero
+  const slipIntensity = Math.abs(lateralSpeed) + (handbrake ? 3.5 : 0);
+  if (totalSpeed > 3.5 && Math.random() < 0.65) {
+    const rearLeftX = car.x - newDirX * 1.9 - newRightX * 0.85;
+    const rearLeftZ = car.z - newDirZ * 1.9 - newRightZ * 0.85;
+    const rearRightX = car.x - newDirX * 1.9 + newRightX * 0.85;
+    const rearRightZ = car.z - newDirZ * 1.9 + newRightZ * 0.85;
+    const dustInt = Math.min(1.5, 0.35 + slipIntensity * 0.14 + (isOffRoad ? 0.5 : 0));
+    spawnDust(rearLeftX, rearLeftZ, -car.vx, -car.vz, dustInt);
+    spawnDust(rearRightX, rearRightZ, -car.vx, -car.vz, dustInt);
+  }
+  updateDust(dt);
+
+  // Actualizar marchas, RPM y HUD
+  const speedKmh = Math.round(totalSpeed * 3.6);
+  let gearLabel = 'N';
+  if (forwardSpeed < -0.5) {
+    gearLabel = 'R';
+    car.rpm = 2000 + Math.abs(forwardSpeed) * 320;
+  } else {
+    const gearThresholds = [0, 34, 64, 96, 128, 158, 220];
+    let g = 1;
+    for (let i = 1; i <= 6; i++) {
+      if (speedKmh > gearThresholds[i]) g = Math.min(6, i + 1);
+    }
+    car.gear = g;
+    gearLabel = String(g);
+    const prevT = gearThresholds[g - 1];
+    const nextT = gearThresholds[g];
+    const ratio = Math.min(1, Math.max(0, (speedKmh - prevT) / (nextT - prevT)));
+    car.rpm = 1800 + ratio * 5700 + car.throttleFiltered * 450;
+  }
+
+  elapsedSec = (performance.now() - startTimeMs) / 1000;
+  const stage = STAGES[selectedStageIdx];
+  const progressRatio = Math.min(1, car.nearestIdx / (trackPoints.length - 4));
+
+  document.getElementById('hudTime').textContent = formatRallyTime(elapsedSec);
+  document.getElementById('hudSpeed').textContent = speedKmh;
+  document.getElementById('hudGear').textContent = gearLabel;
+  document.getElementById('hudDist').textContent = (progressRatio * stage.km).toFixed(2);
+  document.getElementById('hudProgressFill').style.width = `${(progressRatio * 100).toFixed(1)}%`;
+  document.getElementById('hudDamage').textContent = Math.round(carDamage);
+  document.getElementById('hudPenalty').textContent = penaltySec.toFixed(1);
+  document.getElementById('rpmBar').style.width = `${Math.min(100, (car.rpm / 8000) * 100)}%`;
+
+  const surfEl = document.getElementById('hudSurface');
+  if (isOffRoad) {
+    surfEl.textContent = '⚠️ FUERA DE PISTA · AGARRE REDUCIDO';
+    surfEl.style.color = '#facc15';
+  } else {
+    surfEl.textContent = 'PISTA DE TIERRA · GRIP 100%';
+    surfEl.style.color = '#e2e8f0';
+  }
+
+  if (cameraMode === 1) {
+    updateOnboardDashboardTexture(speedKmh, gearLabel);
+  }
+
+  // Notas del copiloto según proximidad
+  const currentDist = trackPoints[car.nearestIdx].dist;
+  for (let i = 0; i < pacenotesList.length; i++) {
+    const note = pacenotesList[i];
+    const distAhead = note.dist - currentDist;
+    if (distAhead > 10 && distAhead < 145) {
+      document.getElementById('noteArrow').textContent = note.arrow;
+      document.getElementById('noteArrow').style.borderColor = note.color;
+      document.getElementById('noteArrow').style.color = note.color;
+      document.getElementById('noteText').textContent = note.text;
+      document.getElementById('noteDist').textContent = `A ${Math.round(distAhead)} metros`;
+
+      if (lastSpokenNoteIdx !== i) {
+        lastSpokenNoteIdx = i;
+        speakPacenote(note.text);
+      }
+      break;
+    }
+  }
+
+  updateAudio(totalSpeed, slipIntensity, car.throttleFiltered);
+  updateCamera3D(dt, isOffRoad, totalSpeed);
+
+  // Comprobar llegada a META
+  if (car.nearestIdx >= trackPoints.length - 4 && car.distFromCenter < ROAD_HALF_WIDTH + 6) {
+    raceState = 'FINISHED';
+    const totalOfficial = elapsedSec + penaltySec;
+    document.getElementById('finishStageLabel').textContent = `${stage.name} COMPLETADO`;
+    document.getElementById('resTime').textContent = formatRallyTime(elapsedSec);
+    document.getElementById('resPen').textContent = `+${penaltySec.toFixed(1)} s`;
+    document.getElementById('resDamage').textContent = `${Math.round(carDamage)}%`;
+    document.getElementById('resTotal').textContent = formatRallyTime(totalOfficial);
+    document.getElementById('finishModal').classList.add('visible');
+    speakPacenote('¡Meta! Gran tramo.');
+  }
+}
+
+// ============================================================================
+// EVENTOS DE INTERFAZ Y BUCLE PRINCIPAL SIN TIRONES
+// ============================================================================
+document.querySelectorAll('.stage-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.stage-btn').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    selectedStageIdx = Number(btn.dataset.idx);
+    generateStageGeometry(STAGES[selectedStageIdx]);
+    placeCarAtStartLine();
+  });
+});
+
+document.getElementById('btnStartStage').addEventListener('click', startStageFlow);
+document.getElementById('btnRestartHud').addEventListener('click', startStageFlow);
+document.getElementById('btnRetryStage').addEventListener('click', startStageFlow);
+
+document.getElementById('btnNextStage').addEventListener('click', () => {
+  selectedStageIdx = (selectedStageIdx + 1) % STAGES.length;
+  startStageFlow();
+});
+
+document.getElementById('btnCamView').addEventListener('click', cycleCameraMode);
+
+document.getElementById('btnSteerSens').addEventListener('click', () => {
+  steerProfileIdx = (steerProfileIdx + 1) % STEER_PROFILES.length;
+  document.getElementById('btnSteerSens').textContent = STEER_PROFILES[steerProfileIdx].label;
+});
+
+document.getElementById('btnSoundToggle').addEventListener('click', (e) => {
+  soundEnabled = !soundEnabled;
+  e.target.textContent = soundEnabled ? '🔊 SONIDO: ON' : '🔇 SONIDO: OFF';
+  if (!soundEnabled && 'speechSynthesis' in window) {
+    window.speechSynthesis.cancel();
+  }
+});
+
+let smoothDt = 1 / 60;
+function mainLoop(now) {
+  const rawDt = Math.min(0.033, Math.max(0.001, (now - lastFrameTime) / 1000));
+  lastFrameTime = now;
+  smoothDt += (rawDt - smoothDt) * 0.25;
+
+  updatePhysics(smoothDt);
+  renderer.render(scene, camera);
+  requestAnimationFrame(mainLoop);
+}
+
+function initSim() {
+  generateStageGeometry(STAGES[selectedStageIdx]);
+  placeCarAtStartLine();
+  requestAnimationFrame(mainLoop);
+}
+
+if (document.readyState === 'complete') {
+  initSim();
+} else {
+  window.addEventListener('load', initSim);
+}
+</script>
+</body>
+</html>
